@@ -1,0 +1,29 @@
+#include <Arduino.h>
+#include <Adafruit_NeoPixel.h>
+
+#define PIN        14
+#define NUMPIXELS  64 
+
+Adafruit_NeoPixel pixels(NUMPIXELS, PIN, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  Serial.begin(115200);
+  delay(3000); 
+  Serial.println("Starting New Sketch...");
+
+  pixels.begin();
+  pixels.setBrightness(20); 
+  pixels.clear();
+  pixels.show();
+}
+
+void loop() {
+  // Put your new code here!
+  // Example: Blink red
+  pixels.fill(pixels.Color(255, 0, 0));
+  pixels.show();
+  delay(500);
+  pixels.clear();
+  pixels.show();
+  delay(500);
+}

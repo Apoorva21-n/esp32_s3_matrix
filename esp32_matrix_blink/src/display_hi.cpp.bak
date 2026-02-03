@@ -1,0 +1,59 @@
+#include <Arduino.h>
+#include <Adafruit_NeoPixel.h>
+
+#define PIN        14
+#define NUMPIXELS  64 // 8x8 Matrix
+
+// Create the NeoPixel object
+Adafruit_NeoPixel pixels(NUMPIXELS, PIN, NEO_GRB + NEO_KHZ800);
+
+// Bitmap for "HI"
+// 1 = Light On, 0 = Light Off
+// Designed for 8x8 grid
+const byte hi_bitmap[8] = {
+  0b00000000,
+  0b10010010, // X..X..X. 
+  0b10010010, // X..X..X.
+  0b11110010, // XXXX..X.
+  0b10010010, // X..X..X.
+  0b10010010, // X..X..X.
+  0b00000000,
+  0b00000000
+};
+
+// Helper function to map X,Y coordinates to LED index
+// Assuming Row-Major layout (0-7 first row, 8-15 second, etc.)
+int getPixelIndex(int x, int y) {
+   return y * 8 + x;
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(3000); // Safety delay
+  Serial.println("Starting HI Display...");
+
+  pixels.begin();
+  pixels.setBrightness(20); 
+  pixels.clear();
+  pixels.show();
+}
+
+void loop() {
+  pixels.clear();
+
+  // Draw the bitmap
+  for (int y = 0; y < 8; y++) {
+    for (int x = 0; x < 8; x++) {
+      // Check if the bit at this position is set
+      // (7-x) because bits are read from MSB (left) to LSB (right)
+      if (hi_bitmap[y] & (1 << (7 - x))) {
+        int index = getPixelIndex(x, y);
+        // Set color to Cyan (Red=0, Green=100, Blue=100)
+        pixels.setPixelColor(index, pixels.Color(0, 100, 100)); 
+      }
+    }
+  }
+
+  pixels.show();
+  delay(100); // Refresh rate
+}

@@ -1,0 +1,101 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_NeoPixel.h>
+#include <SensorLib.h>
+#include "SensorQMI8658.hpp"
+
+#define PIN        14
+#define NUMPIXELS  64 // 8x8 Matrix
+
+// I2C Pins for Waveshare ESP32-S3-Matrix
+#define I2C_SDA    11
+#define I2C_SCL    12
+
+Adafruit_NeoPixel pixels(NUMPIXELS, PIN, NEO_GRB + NEO_KHZ800);
+SensorQMI8658 qmi;
+
+// Ball Position
+float ballX = 3.5; // Start in center
+float ballY = 3.5;
+float velX = 0;
+float velY = 0;
+
+void setup() {
+  Serial.begin(115200);
+  delay(3000);
+
+  // Init LEDs
+  pixels.begin();
+  pixels.setBrightness(20);
+  pixels.clear();
+  pixels.show();
+
+  // Init IMU
+  if (!qmi.begin(Wire, QMI8658_L_SLAVE_ADDRESS, I2C_SDA, I2C_SCL)) {
+    Serial.println("Failed to find QMI8658 - check wiring!");
+    while (1) {
+        pixels.setPixelColor(0, pixels.Color(255, 0, 0)); // Error: Red LED
+        pixels.show();
+        delay(100);
+    }
+  }
+  Serial.println("QMI8658 Found!");
+  
+  // Configure Sensor
+  qmi.configAccelerometer(SensorQMI8658::ACC_RANGE_4G, SensorQMI8658::ACC_ODR_125Hz, SensorQMI8658::LPF_MODE_0);
+  qmi.enableAccelerometer();
+}
+
+void loop() {
+  // 1. Read Sensor
+  int16_t accRaw[3];
+  if (qmi.getAccelRaw(accRaw)) {
+    // Convert raw to G (4G range = 4.0 / 32768.0)
+    float accX = accRaw[0] * (4.0 / 32768.0);
+    float accY = accRaw[1] * (4.0 / 32768.0);
+    
+    // 2. Physics Logic
+    // Tilt Left/Right controls X (depending on board orientation, might be Y)
+    // Assuming holding board with USB at bottom:
+    // Tilt Right -> +X accel? We'll test.
+    // Let's use simple velocity accumulation
+    
+    // Sensitivity factor
+    float speed = 0.5;
+
+    // Update velocity based on tilt
+    // Note: Orientation might need swapping X/Y depending on how you hold it
+    velX += accY * speed; // Try accumulating Y-axis tilt to X-pos
+    velY += accX * speed; 
+    
+    // Friction/Damping
+    velX *= 0.9;
+    velY *= 0.9;
+
+    // Update Position
+    ballX += velX;
+    ballY += velY;
+
+    // 3. Constrain to 8x8 grid (0-7)
+    if (ballX < 0) { ballX = 0; velX = 0; }
+    if (ballX > 7) { ballX = 7; velX = 0; }
+    if (ballY < 0) { ballY = 0; velY = 0; }
+    if (ballY > 7) { ballY = 7; velY = 0; }
+  }
+
+  // 4. Draw Ball
+  pixels.clear();
+  
+  // Round to nearest integer for pixel index
+  int drawX = (int)(ballX + 0.5);
+  int drawY = (int)(ballY + 0.5);
+  
+  // Calculate index
+  int index = drawY * 8 + drawX;
+  if(index >= 0 && index < 64) {
+      pixels.setPixelColor(index, pixels.Color(0, 0, 255)); // Blue Ball
+  }
+
+  pixels.show();
+  delay(20); // 50fps
+}

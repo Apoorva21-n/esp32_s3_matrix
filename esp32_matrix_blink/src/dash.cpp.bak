@@ -1,0 +1,120 @@
+#include <Arduino.h>
+#include <Adafruit_NeoPixel.h>
+#include <WiFi.h>
+#include <ESPAsyncWebServer.h>
+
+#define PIN        14
+#define NUMPIXELS  64 
+
+// WIFI CREDENTIALS
+const char* ssid = "Simmmm:)";
+const char* password = "sim10111001";
+
+Adafruit_NeoPixel pixels(NUMPIXELS, PIN, NEO_RGB + NEO_KHZ800);
+AsyncWebServer server(80);
+
+// Colors
+uint8_t r = 0, g = 0, b = 0;
+
+// HTML Dashboard
+const char index_html[] PROGMEM = R"rawliteral(
+<!DOCTYPE HTML><html>
+<head>
+  <title>ESP32 Matrix Control</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: Arial; text-align: center; background-color: #222; color: white; margin: 0;}
+    h2 { margin-top: 50px; }
+    .card { background-color: #333; max-width: 400px; margin: auto; padding: 20px; border-radius: 15px; box-shadow: 0 4px 8px 0 rgba(0,0,0,0.2); }
+    button { background-color: #4CAF50; border: none; color: white; padding: 15px 32px; text-align: center; font-size: 16px; margin: 10px; cursor: pointer; border-radius: 10px; width: 80%;}
+    .red { background-color: #f44336; }
+    .blue { background-color: #2196F3; }
+    .green { background-color: #4CAF50; }
+    .off { background-color: #555; }
+    input[type=color] { border: none; width: 80%; height: 50px; cursor: pointer; margin: 10px;}
+  </style>
+</head>
+<body>
+  <h2>ESP32 Matrix Dashboard</h2>
+  <div class="card">
+    <p>Select Color:</p>
+    <input type="color" id="colorPicker" value="#00ff00" onchange="sendColor()">
+    
+    <br><br>
+    <button class="red" onclick="setColor('#ff0000')">RED</button>
+    <button class="green" onclick="setColor('#00ff00')">GREEN</button>
+    <button class="blue" onclick="setColor('#0000ff')">BLUE</button>
+    <button class="off" onclick="setColor('#000000')">OFF</button>
+  </div>
+
+<script>
+function setColor(color) {
+  document.getElementById('colorPicker').value = color;
+  sendColor();
+}
+
+function sendColor() {
+  var color = document.getElementById('colorPicker').value;
+  // Convert hex to rgb
+  var r = parseInt(color.substr(1,2), 16);
+  var g = parseInt(color.substr(3,2), 16);
+  var b = parseInt(color.substr(5,2), 16);
+  
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/set?r="+r+"&g="+g+"&b="+b, true);
+  xhr.send();
+}
+</script>
+</body>
+</html>
+)rawliteral";
+
+void setup() {
+  Serial.begin(115200);
+  delay(3000); 
+
+  pixels.begin();
+  pixels.setBrightness(20);
+  pixels.show();
+
+  // Connect to Wi-Fi
+  Serial.print("Connecting to ");
+  Serial.println(ssid);
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("");
+  Serial.println("WiFi connected.");
+  Serial.print("IP address: ");
+  Serial.println(WiFi.localIP());
+
+  // Web Server Routes
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
+    request->send_P(200, "text/html", index_html);
+  });
+
+  server.on("/set", HTTP_GET, [](AsyncWebServerRequest *request){
+    if (request->hasParam("r") && request->hasParam("g") && request->hasParam("b")) {
+      r = request->getParam("r")->value().toInt();
+      g = request->getParam("g")->value().toInt();
+      b = request->getParam("b")->value().toInt();
+      
+      pixels.fill(pixels.Color(r, g, b));
+      pixels.show();
+      
+      request->send(200, "text/plain", "OK");
+      Serial.printf("Set Color: R=%d G=%d B=%d\n", r, g, b);
+    } else {
+      request->send(400, "text/plain", "Missing params");
+    }
+  });
+
+  server.begin();
+}
+
+void loop() {
+  // Nothing needed here, server is async!
+  delay(100);
+}
